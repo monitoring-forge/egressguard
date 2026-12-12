@@ -4,9 +4,14 @@
 local and non-public IP addresses. It resolves a hostname, checks every answer,
 and dials one of those checked IPs directly to avoid a second DNS lookup.
 
-By default it rejects private, loopback, link-local, unspecified, multicast,
-and reserved/special-use IPv4 and IPv6 ranges. Hostnames with a mixture of
-public and blocked answers are rejected as a whole.
+By default it rejects private, loopback, link-local, deprecated site-local,
+unspecified, multicast, and reserved/special-use IPv4 and IPv6 ranges.
+Hostnames with a mixture of public and blocked answers are rejected as a
+whole. IPv6 addresses using the NAT64 Well-Known Prefix (`64:ff9b::/96`) are
+checked against the policy for their embedded IPv4 address; this blocks
+translated private destinations while allowing translated public destinations.
+IPv6 zone identifiers (for example, `fe80::1%eth0`) are accepted, excluded
+from policy matching, and preserved when dialing.
 
 ## Usage
 
