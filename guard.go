@@ -147,7 +147,7 @@ func parsePrefix(value string) (netip.Prefix, error) {
 	if err != nil {
 		return netip.Prefix{}, err
 	}
-	addr = addr.Unmap()
+	addr = addr.WithZone("").Unmap()
 	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }
 
@@ -229,6 +229,9 @@ func (g *Guard) resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 		if !ok {
 			return nil, fmt.Errorf("egressguard: resolver returned invalid IP for %q", host)
 		}
+		if addr.Is6() && result.Zone != "" {
+			addr = addr.WithZone(result.Zone)
+		}
 		addr = addr.Unmap()
 		if g.blocked(addr) {
 			return nil, fmt.Errorf("%w: %s resolved from %q", ErrBlocked, addr, host)
@@ -239,9 +242,16 @@ func (g *Guard) resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 }
 
 func (g *Guard) blocked(addr netip.Addr) bool {
+	addr = addr.WithZone("")
 	for _, prefix := range g.allow {
 		if prefix.Contains(addr) {
 			return false
+		}
+	}
+	if isWellKnownNAT64Address(addr) {
+		v4 := embeddedNAT64IPv4(addr)
+		if g.blocked(v4) {
+			return true
 		}
 	}
 	if _, ok := g.localIPs[addr]; ok {
@@ -261,7 +271,7 @@ func defaultDeniedPrefixes() []netip.Prefix {
 		"172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
 		"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
 		"::/128", "::1/128", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32",
-		"2002::/16", "fc00::/7", "fe80::/10", "ff00::/8",
+		"2002::/16", "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8",
 	}
 	prefixes := make([]netip.Prefix, 0, len(values))
 	for _, value := range values {
@@ -269,4 +279,15 @@ func defaultDeniedPrefixes() []netip.Prefix {
 		prefixes = append(prefixes, p)
 	}
 	return prefixes
+}
+
+var wellKnownNAT64Prefix = netip.MustParsePrefix("64:ff9b::/96")
+
+func isWellKnownNAT64Address(addr netip.Addr) bool {
+	return addr.Is6() && wellKnownNAT64Prefix.Contains(addr)
+}
+
+func embeddedNAT64IPv4(addr netip.Addr) netip.Addr {
+	bytes := addr.As16()
+	return netip.AddrFrom4([4]byte{bytes[12], bytes[13], bytes[14], bytes[15]})
 }

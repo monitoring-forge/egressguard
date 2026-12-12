@@ -26,7 +26,7 @@ func lookupReturning(ips ...string) func(context.Context, string, string) ([]net
 }
 
 func TestCheckBlocksDefaultRanges(t *testing.T) {
-	for _, address := range []string{"127.0.0.1", "10.2.3.4", "172.20.1.1", "192.168.1.5", "169.254.1.2", "100.64.0.1", "::1", "fc00::1", "fe80::1", "2001:db8::1", "224.0.0.1"} {
+	for _, address := range []string{"127.0.0.1", "10.2.3.4", "172.20.1.1", "192.168.1.5", "169.254.1.2", "100.64.0.1", "::1", "fc00::1", "fe80::1", "fec0::1", "2001:db8::1", "224.0.0.1"} {
 		t.Run(address, func(t *testing.T) {
 			g, err := New(WithLookupIP(lookupReturning(address)))
 			if err != nil {
@@ -36,6 +36,61 @@ func TestCheckBlocksDefaultRanges(t *testing.T) {
 				t.Fatalf("Check() error = %v, want ErrBlocked", err)
 			}
 		})
+	}
+}
+
+func TestNAT64AddressUsesEmbeddedIPv4Policy(t *testing.T) {
+	tests := []struct {
+		name    string
+		address string
+		wantErr bool
+	}{
+		{name: "embedded loopback", address: "64:ff9b::7f00:1", wantErr: true},
+		{name: "embedded private", address: "64:ff9b::a00:1", wantErr: true},
+		{name: "embedded public", address: "64:ff9b::808:808"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g, err := New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = g.Check(context.Background(), tt.address)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Check() error = %v, wantErr %t", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestNAT64AddressUsesCustomIPv4Rules(t *testing.T) {
+	g, err := New(WithDeniedAddresses("8.8.8.0/24"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Check(context.Background(), "64:ff9b::808:808"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("Check() error = %v, want ErrBlocked", err)
+	}
+}
+
+func TestZoneScopedIPv6IsCheckedAndPreservedForDial(t *testing.T) {
+	g, err := New(WithAllowedAddresses("fe80::1/128"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Check(context.Background(), "fe80::1%eth0"); err != nil {
+		t.Fatalf("Check() error = %v", err)
+	}
+	dialer := &recordingDialer{}
+	g, err = New(WithAllowedAddresses("fe80::1/128"), WithDialer(dialer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.DialContext(context.Background(), "tcp", "[fe80::1%eth0]:443"); err != nil {
+		t.Fatalf("DialContext() error = %v", err)
+	}
+	if dialer.address != "[fe80::1%eth0]:443" {
+		t.Fatalf("dial address = %q, want zone to be preserved", dialer.address)
 	}
 }
 
