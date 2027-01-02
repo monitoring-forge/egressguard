@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.0.4](https://github.com/monitoring-forge/egressguard/compare/v0.0.3...v0.0.4) - 2027-01-02
+
+- Sync files with `monitoring-forge/github-common` by @monitoring-forge-files-sync-action[bot] in https://github.com/monitoring-forge/egressguard/pull/11
+
 ## [v0.0.3](https://github.com/monitoring-forge/egressguard/compare/v0.0.2...v0.0.3) - 2026-12-26
 
 - Sync files with `monitoring-forge/github-common` by @monitoring-forge-files-sync-action[bot] in https://github.com/monitoring-forge/egressguard/pull/7
